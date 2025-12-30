@@ -47,6 +47,7 @@
             android:defaultValue="hidden" />
 
     <PreferenceCategory
+            android:key="top_screen_streaming_category"
             android:title="@string/top_screen_streaming_category"
             app:iconSpaceReserved="false">
 

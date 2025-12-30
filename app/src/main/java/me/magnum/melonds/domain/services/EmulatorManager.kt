@@ -48,6 +48,6 @@ interface EmulatorManager {
 
     fun observeRetroAchievementEvents(): Flow<RAEvent>
 
-    fun startTopScreenStreaming(port: Int, fps: Int, quality: Int)
+    fun startTopScreenStreaming(port: Int, fps: Int, quality: Int, scaleFactor: Int, filtered: Boolean)
     fun stopTopScreenStreaming()
 }

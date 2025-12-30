@@ -36,6 +36,9 @@ interface SettingsRepository {
     fun getVideoInternalResolutionScaling(): Flow<Int>
     fun getVideoFiltering(): Flow<VideoFiltering>
     fun isThreadedRenderingEnabled(): Flow<Boolean>
+    fun getVideoRendererValue(): VideoRenderer
+    fun getVideoInternalResolutionScalingValue(): Int
+    fun getVideoFilteringValue(): VideoFiltering
     fun getFpsCounterPosition(): FpsCounterPosition
     fun getDSiCameraSource(): DSiCameraSourceType
     fun getDSiCameraStaticImage(): Uri?

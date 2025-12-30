@@ -12,7 +12,6 @@ import me.magnum.melonds.common.DirectoryAccessValidator
 import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
-import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.ui.settings.PreferenceFragmentHelper
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
@@ -30,7 +29,6 @@ class VideoPreferencesFragment : PreferenceFragmentCompat(), PreferenceFragmentT
     private val helper by lazy { PreferenceFragmentHelper(this, uriPermissionManager, directoryAccessValidator) }
     @Inject lateinit var uriPermissionManager: UriPermissionManager
     @Inject lateinit var directoryAccessValidator: DirectoryAccessValidator
-    @Inject lateinit var layoutsRepository: LayoutsRepository
     @Inject lateinit var settingsRepository: SettingsRepository
 
     private val softwareRendererPreferences = mutableListOf<Preference>()
@@ -48,6 +46,7 @@ class VideoPreferencesFragment : PreferenceFragmentCompat(), PreferenceFragmentT
         }
 
         val rendererPreference = findPreference<ListPreference>("video_renderer")!!
+        val streamingCategory = findPreference<Preference>("top_screen_streaming_category")
         val dsiCameraSourcePreference = findPreference<ListPreference>("dsi_camera_source")!!
         val dsiCameraImagePreference = findPreference<StoragePickerPreference>("dsi_camera_static_image")!!
 
@@ -58,6 +57,7 @@ class VideoPreferencesFragment : PreferenceFragmentCompat(), PreferenceFragmentT
             if (deviceGlesVersion >= GLES_3_2) {
                 setOnPreferenceChangeListener { _, newValue ->
                     onRendererPreferenceChanged(newValue as String)
+                    streamingCategory?.isVisible = newValue == VideoRenderer.OPENGL.name.lowercase()
                     true
                 }
             } else {
@@ -71,18 +71,6 @@ class VideoPreferencesFragment : PreferenceFragmentCompat(), PreferenceFragmentT
             true
         }
 
-        externalLayoutsPreference.setOnPreferenceClickListener {
-            val intent = Intent(requireContext(), ExternalLayoutListActivity::class.java)
-            startActivity(intent)
-            true
-        }
-
-        internalLayoutsPreference.setOnPreferenceClickListener {
-            val intent = Intent(requireContext(), LayoutListActivity::class.java)
-            startActivity(intent)
-            true
-        }
-
         helper.bindPreferenceSummaryToValue(findPreference("stream_top_screen_port"))
         helper.bindPreferenceSummaryToValue(findPreference("stream_top_screen_fps"))
         helper.bindPreferenceSummaryToValue(findPreference("stream_top_screen_quality"))
@@ -90,6 +78,7 @@ class VideoPreferencesFragment : PreferenceFragmentCompat(), PreferenceFragmentT
         helper.setupStoragePickerPreference(dsiCameraImagePreference)
 
         onRendererPreferenceChanged(rendererPreference.value)
+        streamingCategory?.isVisible = settingsRepository.getVideoRendererValue() == VideoRenderer.OPENGL
         updateDsiCameraImagePreference(dsiCameraImagePreference, dsiCameraSourcePreference.value)
     }
 

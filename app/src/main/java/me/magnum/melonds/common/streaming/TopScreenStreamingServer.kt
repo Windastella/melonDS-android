@@ -1,6 +1,9 @@
 package me.magnum.melonds.common.streaming
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import java.io.BufferedOutputStream
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
@@ -24,11 +27,11 @@ class TopScreenStreamingServer(
     private var clientSocket: Socket? = null
 
     @Synchronized
-    fun start(port: Int, fps: Int, quality: Int) {
+    fun start(port: Int, fps: Int, quality: Int, scaleFactor: Int, filtered: Boolean) {
         if (running) return
         running = true
         serverThread = Thread {
-            runServer(port, fps, quality)
+            runServer(port, fps, quality, scaleFactor, filtered)
         }.apply { start() }
     }
 
@@ -49,10 +52,20 @@ class TopScreenStreamingServer(
         serverThread = null
     }
 
-    private fun runServer(port: Int, fps: Int, quality: Int) {
+    private fun runServer(port: Int, fps: Int, quality: Int, scaleFactor: Int, filtered: Boolean) {
         val targetFrameMs = max(1, 1000 / max(1, fps))
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val jpegStream = ByteArrayOutputStream(width * height)
+        val baseBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val scale = max(1, scaleFactor)
+        val outWidth = width * scale
+        val outHeight = height * scale
+        val outputBitmap = if (scale == 1) baseBitmap
+        else Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        val outputCanvas = if (scale == 1) null else Canvas(outputBitmap)
+        val outputRect = if (scale == 1) null else Rect(0, 0, outWidth, outHeight)
+        val outputPaint = if (scale == 1) null else Paint().apply {
+            isFilterBitmap = filtered
+        }
+        val jpegStream = ByteArrayOutputStream(outWidth * outHeight)
 
         try {
             ServerSocket(port).use { server ->
@@ -62,7 +75,17 @@ class TopScreenStreamingServer(
                     val socket = server.accept()
                     clientSocket = socket
                     socket.tcpNoDelay = true
-                    streamClient(socket, bitmap, jpegStream, targetFrameMs, quality)
+                    streamClient(
+                        socket,
+                        baseBitmap,
+                        outputBitmap,
+                        outputCanvas,
+                        outputRect,
+                        outputPaint,
+                        jpegStream,
+                        targetFrameMs,
+                        quality,
+                    )
                     clientSocket = null
                 }
             }
@@ -72,12 +95,17 @@ class TopScreenStreamingServer(
 
     private fun streamClient(
         socket: Socket,
-        bitmap: Bitmap,
+        baseBitmap: Bitmap,
+        outputBitmap: Bitmap,
+        outputCanvas: Canvas?,
+        outputRect: Rect?,
+        outputPaint: Paint?,
         jpegStream: ByteArrayOutputStream,
         targetFrameMs: Int,
         quality: Int,
     ) {
-        val pixels = IntArray(width * height)
+        val fallbackPixels = IntArray(width * height)
+        var captureBitmap: Bitmap? = null
         try {
             val input = BufferedReader(InputStreamReader(socket.getInputStream()))
             val requestLine = input.readLine() ?: return
@@ -92,15 +120,56 @@ class TopScreenStreamingServer(
                 writeHttpHeader(output, "multipart/x-mixed-replace; boundary=frame")
                 while (running && !socket.isClosed) {
                     val frameStart = System.nanoTime()
-                    val dup = screenshotBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-                    // Screenshot buffer stores top screen first, so we only copy the first 256x192 region.
-                    dup.position(0)
-                    dup.limit(width * height * 4)
-                    dup.asIntBuffer().get(pixels, 0, pixels.size)
-                    bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+                    val captureBuffer = if (TopScreenStreamCapture.enabled) TopScreenStreamCapture.getBuffer() else null
+                    if (captureBuffer != null && TopScreenStreamCapture.getWidth() > 0 && TopScreenStreamCapture.getHeight() > 0) {
+                        val w = TopScreenStreamCapture.getWidth()
+                        val h = TopScreenStreamCapture.getHeight()
+                        if (captureBitmap == null || captureBitmap?.width != w || captureBitmap?.height != h) {
+                            captureBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        }
+                        val pixels = IntArray(w * h)
+                        val dup = captureBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                        dup.position(0)
+                        dup.limit(w * h * 4)
+                        dup.asIntBuffer().get(pixels, 0, pixels.size)
+                        // Swap red/blue for GL readback.
+                        for (i in pixels.indices) {
+                            val p = pixels[i]
+                            val a = p and -0x1000000
+                            val r = (p and 0x00FF0000) shr 16
+                            val g = (p and 0x0000FF00)
+                            val b = (p and 0x000000FF) shl 16
+                            pixels[i] = a or b or g or r
+                        }
+                        // Flip vertically because glReadPixels origin is bottom-left.
+                        var row = 0
+                        val stride = w
+                        while (row < h / 2) {
+                            val top = row * stride
+                            val bottom = (h - row - 1) * stride
+                            for (i in 0 until stride) {
+                                val tmp = pixels[top + i]
+                                pixels[top + i] = pixels[bottom + i]
+                                pixels[bottom + i] = tmp
+                            }
+                            row++
+                        }
+                        captureBitmap?.setPixels(pixels, 0, w, 0, 0, w, h)
+                    } else {
+                        val dup = screenshotBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                        // Screenshot buffer stores top screen first, so we only copy the first 256x192 region.
+                        dup.position(0)
+                        dup.limit(width * height * 4)
+                        dup.asIntBuffer().get(fallbackPixels, 0, fallbackPixels.size)
+                        baseBitmap.setPixels(fallbackPixels, 0, width, 0, 0, width, height)
+                        if (outputCanvas != null && outputRect != null) {
+                            outputCanvas.drawBitmap(baseBitmap, null, outputRect, outputPaint)
+                        }
+                    }
 
                     jpegStream.reset()
-                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpegStream)) {
+                    val frameBitmap = captureBitmap ?: outputBitmap
+                    if (!frameBitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpegStream)) {
                         continue
                     }
                     val jpegBytes = jpegStream.toByteArray()

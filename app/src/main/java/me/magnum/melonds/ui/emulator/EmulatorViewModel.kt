@@ -39,12 +39,15 @@ import kotlinx.coroutines.rx2.rxMaybe
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
+import me.magnum.melonds.common.streaming.TopScreenStreamCapture
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.FpsCounterPosition
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.RuntimeBackground
 import me.magnum.melonds.domain.model.SaveStateSlot
+import me.magnum.melonds.domain.model.VideoFiltering
+import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.emulator.EmulatorSessionUpdateAction
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.RomLaunchResult
@@ -324,13 +327,20 @@ class EmulatorViewModel @Inject constructor(
             return
         }
 
-        if (settingsRepository.isTopScreenStreamingEnabled()) {
+        val isOpenGl = settingsRepository.getVideoRendererValue() == VideoRenderer.OPENGL
+        if (settingsRepository.isTopScreenStreamingEnabled() && isOpenGl) {
+            TopScreenStreamCapture.enabled = true
+            val scaleFactor = settingsRepository.getVideoInternalResolutionScalingValue().coerceAtLeast(1)
+            val filtered = settingsRepository.getVideoFilteringValue() != VideoFiltering.NONE
             emulatorManager.startTopScreenStreaming(
                 port = settingsRepository.getTopScreenStreamingPort(),
                 fps = settingsRepository.getTopScreenStreamingFps(),
                 quality = settingsRepository.getTopScreenStreamingJpegQuality(),
+                scaleFactor = scaleFactor,
+                filtered = filtered,
             )
         } else {
+            TopScreenStreamCapture.enabled = false
             emulatorManager.stopTopScreenStreaming()
         }
     }

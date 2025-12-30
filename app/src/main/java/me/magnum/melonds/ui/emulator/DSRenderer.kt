@@ -8,6 +8,7 @@ import me.magnum.melonds.common.opengl.Shader
 import me.magnum.melonds.common.opengl.ShaderFactory
 import me.magnum.melonds.common.opengl.ShaderProgramSource
 import me.magnum.melonds.common.opengl.VideoFilterShaderProvider
+import me.magnum.melonds.common.streaming.TopScreenStreamCapture
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.RuntimeBackground
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
@@ -273,6 +274,23 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             GLES30.glBindVertexArray(0)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         }
+
+        captureTopScreenIfEnabled()
+    }
+
+    private fun captureTopScreenIfEnabled() {
+        if (!TopScreenStreamCapture.enabled) return
+        val rect = topScreenRect ?: return
+        if (width <= 0f || height <= 0f) return
+
+        val x = rect.x
+        val y = (height.toInt() - rect.y - rect.height).coerceAtLeast(0)
+        val w = rect.width.coerceAtLeast(1)
+        val h = rect.height.coerceAtLeast(1)
+
+        val buffer = TopScreenStreamCapture.ensureBuffer(w, h)
+        buffer.position(0)
+        GLES30.glReadPixels(x, y, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buffer)
     }
 
     private fun renderBackground() {

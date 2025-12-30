@@ -179,8 +179,8 @@ class AndroidEmulatorManager(
         loadedAchievements.clear()
     }
 
-    override fun startTopScreenStreaming(port: Int, fps: Int, quality: Int) {
-        topScreenStreamingServer.start(port, fps, quality)
+    override fun startTopScreenStreaming(port: Int, fps: Int, quality: Int, scaleFactor: Int, filtered: Boolean) {
+        topScreenStreamingServer.start(port, fps, quality, scaleFactor, filtered)
     }
 
     override fun stopTopScreenStreaming() {

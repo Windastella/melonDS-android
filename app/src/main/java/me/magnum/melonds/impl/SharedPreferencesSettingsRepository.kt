@@ -288,6 +288,11 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
+    override fun getVideoRendererValue(): VideoRenderer {
+        val videoRendererPreference = preferences.getString("video_renderer", "software")!!
+        return VideoRenderer.valueOf(videoRendererPreference.uppercase())
+    }
+
     override fun getVideoInternalResolutionScaling(): Flow<Int> {
         return getOrCreatePreferenceSharedFlow("video_internal_resolution") {
             val internalResolutionPreference = preferences.getString("video_internal_resolution", "1")!!
@@ -306,6 +311,16 @@ class SharedPreferencesSettingsRepository(
         return getOrCreatePreferenceSharedFlow("enable_threaded_rendering") {
             preferences.getBoolean("enable_threaded_rendering", true)
         }
+    }
+
+    override fun getVideoInternalResolutionScalingValue(): Int {
+        val internalResolutionPreference = preferences.getString("video_internal_resolution", "1")!!
+        return internalResolutionPreference.toIntOrNull() ?: 1
+    }
+
+    override fun getVideoFilteringValue(): VideoFiltering {
+        val filteringPreference = preferences.getString("video_filtering", "none")!!
+        return VideoFiltering.valueOf(filteringPreference.uppercase())
     }
 
     override fun getFpsCounterPosition(): FpsCounterPosition {
